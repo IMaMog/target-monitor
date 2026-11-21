@@ -17,13 +17,15 @@ Environment:
     DISCORD_BOARD_WEBHOOK_URL  optional  channel for the live board (defaults to the alert webhook)
     DISCORD_PING               optional  mention added to alerts, e.g. <@123> or <@&456>
     INCLUDE_ACCESSORIES        optional  "true" to also track Pokemon sleeves/binders/portfolios
-    TARGET_PROXY               optional  proxy for Target requests: host:port:user:pass (or host:port / full URL)
+    TARGET_PROXY               optional  fallback proxy if Target blocks direct requests: host:port:user:pass
+                                         (or host:port / full URL)
 """
 
 from __future__ import annotations
 
 import argparse
 import csv
+import gzip
 import json
 import os
 import random
@@ -42,6 +44,7 @@ CATEGORY_URL = "https://www.target.com.au/c/toys/trading-card-games/pokemon-card
 TARGET_HEADERS = {
     "accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
     "accept-language": "en-AU,en;q=0.9",
+    "accept-encoding": "gzip",
     "user-agent": (
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
         "(KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36"
@@ -90,13 +93,16 @@ def proxy_url(raw: str) -> str | None:
     raise ValueError("TARGET_PROXY must be host:port:user:pass, host:port, or a full proxy URL")
 
 
-_TARGET_OPENER: urllib.request.OpenerDirector | None = None
+_PROXY_OPENER: urllib.request.OpenerDirector | None = None
+_PROXY_CHECKED = False
+DIRECT_OPENER = urllib.request.build_opener()
 
 
-def target_opener() -> urllib.request.OpenerDirector:
-    """Opener for Target requests: goes through TARGET_PROXY when set. Discord traffic never uses the proxy."""
-    global _TARGET_OPENER
-    if _TARGET_OPENER is None:
+def proxy_opener() -> urllib.request.OpenerDirector | None:
+    """Opener through TARGET_PROXY, or None if it isn't set. Discord traffic never uses the proxy."""
+    global _PROXY_OPENER, _PROXY_CHECKED
+    if not _PROXY_CHECKED:
+        _PROXY_CHECKED = True
         raw = os.environ.get("TARGET_PROXY", "")
         if raw.strip():
             # Shape only, never the value, so a bad paste can be diagnosed from the run log.
@@ -105,11 +111,10 @@ def target_opener() -> urllib.request.OpenerDirector:
                   f"scheme={'yes' if '://' in s else 'no'}, lines={len(s.splitlines())}, "
                   f"inner whitespace={'yes' if any(c.isspace() for c in s) else 'no'}")
         url = proxy_url(raw)
-        handlers = [urllib.request.ProxyHandler({"http": url, "https": url})] if url else []
-        _TARGET_OPENER = urllib.request.build_opener(*handlers)
         if url:
-            print(f"Using proxy {url.rsplit('@', 1)[-1]} for Target requests")
-    return _TARGET_OPENER
+            _PROXY_OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({"http": url, "https": url}))
+            print(f"Proxy {url.rsplit('@', 1)[-1]} configured as fallback for Target requests")
+    return _PROXY_OPENER
 
 
 def http_json(url: str, body: dict | None, headers: dict, method: str = "POST", retries: int = 3):
@@ -141,32 +146,54 @@ def _safe_json(raw: bytes):
         return raw.decode(errors="replace")[:500]
 
 
-def http_text(url: str, headers: dict, retries: int = 3) -> str:
-    """GET a Target page. Logs each attempt's timing (headers vs body) so slow proxies are visible."""
+class TargetBlocked(RuntimeError):
+    """Target refused or challenged the request (403/429/block page), as opposed to a bug on our side."""
+
+
+def http_text(url: str, headers: dict, opener: urllib.request.OpenerDirector, via: str,
+              retries: int = 3) -> str:
+    """GET a Target page (gzip). Logs each attempt's timing so a slow route is visible in the run log."""
     for attempt in range(1, retries + 1):
         req = urllib.request.Request(url, headers=headers)
         t0 = time.time()
         try:
-            with target_opener().open(req, timeout=30) as resp:
+            with opener.open(req, timeout=30) as resp:
                 t_head = time.time() - t0
-                body = resp.read()
+                raw = resp.read()
+                encoding = resp.headers.get("Content-Encoding", "")
             t_total = time.time() - t0
-            print(f"  GET attempt {attempt}: HTTP {resp.status}, headers {t_head:.1f}s, "
-                  f"body {t_total - t_head:.1f}s ({len(body) // 1024} KB), total {t_total:.1f}s")
+            body = gzip.decompress(raw) if encoding == "gzip" else raw
+            print(f"  GET {via} attempt {attempt}: HTTP {resp.status}, headers {t_head:.1f}s, "
+                  f"body {t_total - t_head:.1f}s ({len(raw) // 1024} KB sent, {len(body) // 1024} KB page), "
+                  f"total {t_total:.1f}s")
             return body.decode("utf-8", errors="replace")
         except urllib.error.HTTPError as e:
-            print(f"  GET attempt {attempt}: HTTP {e.code} after {time.time() - t0:.1f}s")
-            if (e.code == 429 or e.code >= 500) and attempt < retries:
-                time.sleep(float(e.headers.get("Retry-After") or 2 * attempt))
+            print(f"  GET {via} attempt {attempt}: HTTP {e.code} after {time.time() - t0:.1f}s")
+            if e.code in (403, 429):
+                raise TargetBlocked(f"GET {url} via {via}: HTTP {e.code}") from None
+            if e.code >= 500 and attempt < retries:
+                time.sleep(2 * attempt)
                 continue
-            raise RuntimeError(f"GET {url} failed: HTTP {e.code}") from None
+            raise RuntimeError(f"GET {url} via {via} failed: HTTP {e.code}") from None
         except (urllib.error.URLError, TimeoutError, OSError) as e:
-            print(f"  GET attempt {attempt}: {type(e).__name__}: {getattr(e, 'reason', e)} "
+            print(f"  GET {via} attempt {attempt}: {type(e).__name__}: {getattr(e, 'reason', e)} "
                   f"after {time.time() - t0:.1f}s")
             if attempt == retries:
                 raise
             time.sleep(2 * attempt)
     raise RuntimeError("unreachable")
+
+
+def page_data(url: str, via_proxy: bool) -> dict:
+    """The page's __NEXT_DATA__ JSON, fetched directly or through TARGET_PROXY."""
+    opener = proxy_opener() if via_proxy else DIRECT_OPENER
+    html = http_text(url, TARGET_HEADERS, opener, "proxy" if via_proxy else "direct",
+                     retries=3 if via_proxy else 2)
+    m = NEXT_DATA_RE.search(html)
+    if not m:
+        # Akamai block pages come back as 200 HTML without the Next.js data.
+        raise TargetBlocked(f"Target page has no __NEXT_DATA__ (blocked or redesigned?): {url}")
+    return json.loads(m.group(1))
 
 
 def target_kind(title: str) -> str | None:
@@ -183,12 +210,20 @@ def target_kind(title: str) -> str | None:
 def fetch_products(include_accessories: bool) -> dict[str, dict]:
     wanted = {"cards"} | ({"accessory"} if include_accessories else set())
     products: dict[str, dict] = {}
+    # Every check starts direct; TARGET_FORCE_PROXY=1 (the workflow's proxy_only box) tests the proxy route.
+    via_proxy = os.environ.get("TARGET_FORCE_PROXY") == "1" and proxy_opener() is not None
     for page in range(1, 11):  # page guard
         url = CATEGORY_URL + (f"?page={page}" if page > 1 else "")
-        m = NEXT_DATA_RE.search(http_text(url, TARGET_HEADERS))
-        if not m:
-            raise RuntimeError(f"Target page has no __NEXT_DATA__ (blocked or redesigned?): {url}")
-        plist = json.loads(m.group(1))["props"]["pageProps"]["metadata"]["productList"]
+        try:
+            data = page_data(url, via_proxy)
+        except (TargetBlocked, urllib.error.URLError, TimeoutError, OSError) as e:
+            if via_proxy or not proxy_opener():
+                raise
+            # Direct is fast (~1s) but Target may block it; the proxy is slow but a fallback.
+            print(f"  direct request failed ({e}); retrying through the proxy")
+            via_proxy = True  # stay on the proxy for the rest of this check
+            data = page_data(url, via_proxy)
+        plist = data["props"]["pageProps"]["metadata"]["productList"]
         hits = plist.get("products") or []
         for hit in hits:
             if target_kind(hit.get("title", "")) in wanted:

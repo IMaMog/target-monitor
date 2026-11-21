@@ -34,13 +34,15 @@ Target's listing doesn't include stock counts, per-customer limits, release date
    | Secret | `DISCORD_BOARD_WEBHOOK_URL` | Board webhook (optional) |
    | Variable | `DISCORD_PING` | `<@USER_ID>` or `<@&ROLE_ID>` (optional) |
    | Variable | `INCLUDE_ACCESSORIES` | `true` (optional) |
-   | Secret | `TARGET_PROXY` | Proxy for Target requests, `host:port:user:pass` (optional; use it if Target blocks GitHub's IPs) |
+   | Secret | `TARGET_PROXY` | Fallback proxy, `host:port:user:pass` (optional; only used if Target blocks a direct request) |
 4. **Start it.** Go to Actions → *Target Pokemon monitor* → Run workflow. The first run seeds the state without alerting and posts the board. Pin the board message. To preview an alert, run the workflow again with **Send a sample alert** ticked.
 
 ## How it works
 
-- The category page is a Next.js page with the full product list embedded as JSON (`__NEXT_DATA__`): price, image, and an in-stock / coming-soon flag for each variation. The monitor makes one normal page request per check, plus one per extra page of 48 if the category grows. No API key, no login.
-- With `TARGET_PROXY` set, the Target requests go through that proxy. Discord requests never do. The run log shows the proxy's host and the shape of the value (never the password), so a bad paste can be spotted.
+- The category page is a Next.js page with the full product list embedded as JSON (`__NEXT_DATA__`): price, image, and an in-stock / coming-soon flag for each variation. The monitor makes one normal page request per check, plus one per extra page of 48 if the category grows. No API key, no login. Pages are requested gzipped: about 45 KB instead of 296 KB.
+- **Direct first, proxy as fallback.** Each check connects to Target directly, which takes about a second. If that's blocked (HTTP 403/429, or a block page without the product data) or the connection fails, and `TARGET_PROXY` is set, it retries through the proxy and stays on it for the rest of that check. Residential proxies are slow (one measured at about 7 KB/s), so they're kept for when they're needed. Discord requests never use the proxy.
+- Every request logs its route, time to respond, download time and size, so a slow route is obvious in the run log. The log also shows the proxy's host and the shape of the value (never the password), so a bad paste can be spotted.
+- Manual runs have two test boxes: **no_proxy** (direct only, no fallback) and **proxy_only** (straight through the proxy).
 - `state.json` remembers each product and its status, and is committed back only when something changes. Target removes sold-out items from the category, so a product that disappears is marked sold out and alerts again when it returns. If a check comes back empty, it's ignored rather than marking everything sold out.
 
 ## Running locally
@@ -55,5 +57,5 @@ Loop mode refuses intervals under 5 seconds, backs off for up to 5 minutes on er
 
 ## Caveats
 
-- **Akamai is the main risk.** Target sits behind Akamai. A normal request gets through today, but Akamai may start blocking GitHub's datacenter IPs. If it does, runs fail with "no `__NEXT_DATA__`" or an HTTP 403/429, and GitHub emails you. Set `TARGET_PROXY`, or run it in loop mode from a home machine. The monitor doesn't try to get past bot checks.
+- **Akamai is the main risk.** Target sits behind Akamai. A normal request gets through today, but Akamai may start blocking GitHub's datacenter IPs. If it does, runs fail with "no `__NEXT_DATA__`" or an HTTP 403/429, and GitHub emails you. With `TARGET_PROXY` set, the check falls back to the proxy automatically; otherwise run it in loop mode from a home machine. The monitor doesn't try to get past bot checks.
 - GitHub's scheduled runs are best-effort and occasionally late or dropped. GitHub also disables schedules in public repos after 60 days with no repository activity.
