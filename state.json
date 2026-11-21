@@ -1,0 +1,98 @@
+{
+  "board_message_ids": [
+    "1573536280778907755"
+  ],
+  "products": {
+    "P71070100": {
+      "expansion": null,
+      "first_seen": "2026-11-21T03:11:24+00:00",
+      "group": null,
+      "image": "https://assets.target.com.au/transform/7506fea8-ccf6-4192-80f4-1f42135ec25b/71070100-IMG-000?io=transform:fill,width:298,height:298&quality=80&output=jpeg",
+      "limit": null,
+      "price": 8.5,
+      "release": null,
+      "sku": "P71070100",
+      "status": "in_stock",
+      "title": "Pokemon TCG: Scarlet & Violet—Journey Together - Blister Pack - Assorted*",
+      "url": "https://www.target.com.au/p/pokemon-tcg-scarlet-violet-journey-together-blister-pack-assorted/P71070100",
+      "was_price": null,
+      "where": []
+    },
+    "P72086971": {
+      "expansion": null,
+      "first_seen": "2026-11-21T03:11:24+00:00",
+      "group": null,
+      "image": "https://assets.target.com.au/transform/03d07971-0c44-4f68-928a-603b9b2ca643/72086971-IMG-000?io=transform:fill,width:298,height:298&quality=80&output=jpeg",
+      "limit": null,
+      "price": 8.5,
+      "release": null,
+      "sku": "P72086971",
+      "status": "in_stock",
+      "title": "Pokemon TCG: Mega Evolution - Phantasmal Flames Blisters - Assorted",
+      "url": "https://www.target.com.au/p/pokemon-tcg-mega-evolution-phantasmal-flames-blisters-assorted/P72086971",
+      "was_price": null,
+      "where": []
+    },
+    "P72554982": {
+      "expansion": null,
+      "first_seen": "2026-11-21T03:11:24+00:00",
+      "group": null,
+      "image": "https://assets.target.com.au/transform/efb97db4-f4a8-47b2-a282-111f6203a983/72554982-IMG-000?io=transform:fill,width:298,height:298&quality=80&output=jpeg",
+      "limit": null,
+      "price": 7.5,
+      "release": null,
+      "sku": "P72554982",
+      "status": "in_stock",
+      "title": "Pokemon TCG: Mega Evolution—Perfect Order Blister - Assorted",
+      "url": "https://www.target.com.au/p/pokemon-tcg-mega-evolution-perfect-order-blister-assorted/P72554982",
+      "was_price": null,
+      "where": []
+    },
+    "P72912683": {
+      "expansion": null,
+      "first_seen": "2026-11-21T03:11:24+00:00",
+      "group": null,
+      "image": "https://assets.target.com.au/transform/f8a838ed-1c83-457b-b51f-fd9c161401b1/72912683-IMG-000?io=transform:fill,width:298,height:298&quality=80&output=jpeg",
+      "limit": null,
+      "price": 8.5,
+      "release": null,
+      "sku": "P72912683",
+      "status": "in_stock",
+      "title": "Pokemon TCG: Mega Evolution—Chaos Rising Sleeved Booster - Assorted",
+      "url": "https://www.target.com.au/p/pokemon-tcg-mega-evolution-chaos-rising-sleeved-booster-assorted/P72912683",
+      "was_price": null,
+      "where": []
+    },
+    "P73062073": {
+      "expansion": null,
+      "first_seen": "2026-11-21T03:11:24+00:00",
+      "group": null,
+      "image": "https://assets.target.com.au/transform/e4115ec0-5739-4669-bff4-dc9a742ab805/73062073-IMG-000?io=transform:fill,width:298,height:298&quality=80&output=jpeg",
+      "limit": null,
+      "price": 8.5,
+      "release": null,
+      "sku": "P73062073",
+      "status": "in_stock",
+      "title": "Pokemon Trading Card Game: Mega Evolution Pitch Black Sleeved Booster Pack - Assorted",
+      "url": "https://www.target.com.au/p/pokemon-trading-card-game-mega-evolution-pitch-black-sleeved-booster-pack-assorted/P73062073",
+      "was_price": null,
+      "where": []
+    },
+    "P73493303": {
+      "expansion": null,
+      "first_seen": "2026-11-21T03:11:24+00:00",
+      "group": null,
+      "image": "https://assets.target.com.au/transform/e7b94014-8d1b-4144-8b8d-a70214b2d527/73493303-IMG-001?io=transform:fill,width:298,height:298&quality=80&output=jpeg",
+      "limit": null,
+      "price": 20.0,
+      "release": null,
+      "sku": "P73493303",
+      "status": "in_stock",
+      "title": "Pokemon TCG: Deck Crafter’s Collection",
+      "url": "https://www.target.com.au/p/pokemon-tcg-deck-crafter-s-collection/P73493303",
+      "was_price": null,
+      "where": []
+    }
+  },
+  "seeded": true
+}
