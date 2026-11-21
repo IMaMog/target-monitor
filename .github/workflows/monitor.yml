@@ -16,6 +16,10 @@ on:
         description: "Send a sample alert instead of a normal run"
         type: boolean
         default: false
+      no_proxy:
+        description: "Skip TARGET_PROXY for this run (to compare speed / check if Target blocks GitHub)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write   # to commit state.json
@@ -43,6 +47,10 @@ jobs:
           INCLUDE_ACCESSORIES: ${{ vars.INCLUDE_ACCESSORIES }}
           TARGET_PROXY: ${{ secrets.TARGET_PROXY }}
         run: |
+          if [ "${{ inputs.no_proxy }}" = "true" ]; then
+            unset TARGET_PROXY
+            echo "no_proxy ticked: connecting to Target directly"
+          fi
           if [ "${{ inputs.test_alert }}" = "true" ]; then
             python monitor.py --test-alert
           elif [ "${{ github.event_name }}" = "schedule" ]; then

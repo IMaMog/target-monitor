@@ -142,17 +142,27 @@ def _safe_json(raw: bytes):
 
 
 def http_text(url: str, headers: dict, retries: int = 3) -> str:
+    """GET a Target page. Logs each attempt's timing (headers vs body) so slow proxies are visible."""
     for attempt in range(1, retries + 1):
         req = urllib.request.Request(url, headers=headers)
+        t0 = time.time()
         try:
             with target_opener().open(req, timeout=30) as resp:
-                return resp.read().decode("utf-8", errors="replace")
+                t_head = time.time() - t0
+                body = resp.read()
+            t_total = time.time() - t0
+            print(f"  GET attempt {attempt}: HTTP {resp.status}, headers {t_head:.1f}s, "
+                  f"body {t_total - t_head:.1f}s ({len(body) // 1024} KB), total {t_total:.1f}s")
+            return body.decode("utf-8", errors="replace")
         except urllib.error.HTTPError as e:
+            print(f"  GET attempt {attempt}: HTTP {e.code} after {time.time() - t0:.1f}s")
             if (e.code == 429 or e.code >= 500) and attempt < retries:
                 time.sleep(float(e.headers.get("Retry-After") or 2 * attempt))
                 continue
             raise RuntimeError(f"GET {url} failed: HTTP {e.code}") from None
-        except (urllib.error.URLError, TimeoutError):
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            print(f"  GET attempt {attempt}: {type(e).__name__}: {getattr(e, 'reason', e)} "
+                  f"after {time.time() - t0:.1f}s")
             if attempt == retries:
                 raise
             time.sleep(2 * attempt)
